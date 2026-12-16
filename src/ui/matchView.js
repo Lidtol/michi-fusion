@@ -1,9 +1,11 @@
 import { h, replayClass, toast } from './dom.js';
 import { tileArt, tileName } from './cats.js';
+import { rulesDetails } from './common.js';
 import { hiss, meow } from './sound.js';
 import { initialBoard, SIZE } from '../game/board.js';
 import { expOf, ownerOf, valueOf, NEUTRAL, PLAYER_A, PLAYER_B } from '../game/cell.js';
 import { applyMove } from '../game/rules.js';
+import { describeMove, MOVE_NAMES } from '../game/describe.js';
 
 // Tablero, marcador, reloj y controles de una partida. Sirve para la partida
 // online (net/match.js) y para la de práctica (game/practice.js), porque los
@@ -11,6 +13,23 @@ import { applyMove } from '../game/rules.js';
 
 const KEYS = { ArrowUp: 'U', ArrowDown: 'D', ArrowLeft: 'L', ArrowRight: 'R', w: 'U', s: 'D', a: 'L', d: 'R' };
 const SWIPE_PX = 18;
+/** Duración del deslizamiento de un gato, en ms. */
+const SLIDE_MS = 140;
+/** Cuánto se queda en pantalla una pista bajo el marcador. */
+const NOTICE_MS = 2_200;
+/** Por qué no vale un movimiento, en palabras. 'cooldown' no se explica: es solo ir demasiado deprisa. */
+// Textos cortos: la línea de avisos tiene alto fijo (dos líneas) para que el tablero no se mueva.
+const REJECT_TEXT = {
+  'no-effect': 'Por ahí no puede: hay borde o algo más grande.',
+  'not-yours': 'Ese gato ya no es tuyo.',
+  countdown: 'Espera a que acabe la cuenta atrás.',
+};
+const COLOR = { [PLAYER_A]: 'naranjas', [PLAYER_B]: 'negros' };
+const SIDE_TEXT = {
+  [PLAYER_A]: 'Tus gatos son los naranjas (empiezan arriba a la izquierda).',
+  [PLAYER_B]: 'Tus gatos son los negros (empiezan abajo a la derecha).',
+};
+const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const REASONS = {
   time: 'Se acabó el tiempo',
   tile: '¡Gato legendario!',
@@ -34,8 +53,9 @@ const formatClock = (ms) => {
  * @param {string} [options.leaveWarning] aviso al salir con la partida en marcha
  * @param {Function} [options.onReplay]   si existe, la pantalla final ofrece «Otra partida»
  * @param {string} [options.disconnectText] aviso cuando el rival no está conectado
+ * @param {boolean} [options.rulesOpen]   enseñar las reglas desplegadas bajo el tablero
  */
-export function mountMatchView({ main, match, names, navigate, shareLink, leaveWarning, onReplay, disconnectText }) {
+export function mountMatchView({ main, match, names, navigate, shareLink, leaveWarning, onReplay, disconnectText, rulesOpen = false }) {
   const { player } = match;
 
   // --- Estructura de la página ----------------------------------------------
@@ -48,13 +68,15 @@ export function mountMatchView({ main, match, names, navigate, shareLink, leaveW
   const cells = Array.from({ length: SIZE * SIZE }, (_, i) => h('div', { class: 'cell', 'data-i': i, role: 'gridcell' }));
   const board = h('div', { class: 'board', role: 'grid', 'aria-label': 'Tablero', tabindex: 0 }, ...cells);
   const overlay = h('div', { class: 'overlay' });
+  const boardWrap = h('div', { class: 'board-wrap' }, board, overlay);
   const leave = h('button', { class: 'btn btn-ghost', type: 'button' }, 'Salir de la partida');
 
   main.replaceChildren(
     h('section', { class: 'scoreboard' }, chips[PLAYER_A], clock, chips[PLAYER_B]),
     status,
-    h('div', { class: 'board-wrap' }, board, overlay),
-    h('p', { class: 'help muted' }, 'Arrastra tus gatos, o haz clic en uno y usa las flechas (o WASD).'),
+    boardWrap,
+    h('p', { class: 'help muted' }, `${SIDE_TEXT[player]} Arrastra uno, o haz clic en él y usa las flechas (o WASD).`),
+    rulesDetails({ open: rulesOpen }),
     h('div', { class: 'center' }, leave),
   );
 
@@ -64,6 +86,24 @@ export function mountMatchView({ main, match, names, navigate, shareLink, leaveW
   let drawn = new Uint8Array(SIZE * SIZE).fill(255); // 255 = nada pintado aún
   let selected = null;
   let lastPhase = null;
+  let notice = '';
+  let noticeTimer = null;
+
+  /** Pista corta en la línea de estado; se borra sola. */
+  function showNotice(text) {
+    notice = text;
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => {
+      notice = '';
+      paintStatus(match.view());
+    }, NOTICE_MS);
+    paintStatus(match.view());
+  }
+
+  function paintStatus(v) {
+    const away = v.phase === 'playing' && !v.opponentPresent && disconnectText;
+    status.textContent = away ? disconnectText : v.phase === 'playing' ? notice : '';
+  }
 
   function paintCell(i, byte) {
     const cell = cells[i];
@@ -105,7 +145,8 @@ export function mountMatchView({ main, match, names, navigate, shareLink, leaveW
   function renderOverlay(v) {
     lastPhase = v.phase;
     overlay.className = `overlay phase-${v.phase}`;
-    status.textContent = '';
+    board.classList.toggle('intro', v.phase === 'countdown');
+    paintStatus(v);
     if (v.phase === 'waiting') {
       if (shareLink) {
         const copy = h('button', { class: 'btn btn-small', type: 'button' }, 'Copiar enlace');
@@ -127,7 +168,11 @@ export function mountMatchView({ main, match, names, navigate, shareLink, leaveW
         overlay.replaceChildren(h('div', { class: 'overlay-box' }, h('p', { class: 'overlay-title' }, 'Conectando con el anfitrión…')));
       }
     } else if (v.phase === 'countdown') {
-      overlay.replaceChildren(h('div', { class: 'countdown' }));
+      overlay.replaceChildren(h('div', { class: 'overlay-box countdown-box' },
+        h('div', { class: 'countdown' }),
+        h('p', { class: 'side-text' }, SIDE_TEXT[player]),
+        h('p', { class: 'muted' }, 'Junta gatos iguales, cómete los pescaditos y adopta a los gatos rivales más pequeños.'),
+      ));
     } else if (v.phase === 'finished') {
       const { winner, reason } = v.state.result;
       const title = winner === 0 ? 'Empate' : winner === player ? '¡Has ganado! 🎉' : 'Has perdido 😿';
@@ -141,7 +186,6 @@ export function mountMatchView({ main, match, names, navigate, shareLink, leaveW
       ));
     } else {
       overlay.replaceChildren();
-      if (!v.opponentPresent && disconnectText) status.textContent = disconnectText;
     }
   }
 
@@ -175,6 +219,49 @@ export function mountMatchView({ main, match, names, navigate, shareLink, leaveW
     sound?.();
   }
 
+  // --- Qué ha pasado ----------------------------------------------------------------
+  /** El gato que acaba en `to` se ve deslizarse desde `from` en vez de aparecer de golpe. */
+  function slideTile(from, to, popAtEnd) {
+    const tile = cells[to].firstElementChild;
+    if (from === to || !tile?.animate || reduceMotion()) return;
+    const a = cells[from].getBoundingClientRect();
+    const b = cells[to].getBoundingClientRect();
+    tile.classList.remove('pop');
+    const anim = tile.animate(
+      [{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px)` }, { transform: 'none' }],
+      { duration: SLIDE_MS, easing: 'ease-out' },
+    );
+    if (popAtEnd) anim.onfinish = () => replayClass(tile, 'pop');
+  }
+
+  /** Etiqueta flotante sobre una celda: «Achuchón +8». */
+  function floatLabel(i, text, mine) {
+    const wrap = boardWrap.getBoundingClientRect();
+    const r = cells[i].getBoundingClientRect();
+    const label = h('span', { class: `float-label${mine ? '' : ' rival'}`, 'aria-hidden': 'true' }, text);
+    label.style.top = `${r.top - wrap.top + r.height / 2}px`;
+    boardWrap.append(label);
+    // Centrada en la casilla, pero sin pasar de los bordes del tablero: si se saliera,
+    // aparecería una barra de desplazamiento y movería la página.
+    const half = label.offsetWidth / 2;
+    const center = r.left - wrap.left + r.width / 2;
+    label.style.left = `${Math.min(Math.max(center, half), wrap.width - half)}px`;
+    setTimeout(() => label.remove(), 1_100);
+  }
+
+  /** Anima un movimiento ya pintado. `before` es el tablero de antes. */
+  function showMove(delta, before) {
+    if (before.includes(255)) return;
+    const d = describeMove(before, delta);
+    const mine = delta.p === player;
+    slideTile(d.from, d.to, d.kind !== null && d.kind !== 'adopt');
+    if (!mine) replayClass(cells[d.to], 'rival-moved');
+    if (d.kind) {
+      floatLabel(d.hit, `${MOVE_NAMES[d.kind]} +${d.points}`, mine);
+      if (!mine && d.kind !== 'snack' && d.kind !== 'hug') showNotice(`¡${names[delta.p] ?? 'Tu rival'} te ha quitado un gato!`);
+    }
+  }
+
   // --- Mover --------------------------------------------------------------------
   /** Dónde queda la ficha después de moverla, para que siga seleccionada. */
   function destination(sim, from) {
@@ -187,15 +274,21 @@ export function mountMatchView({ main, match, names, navigate, shareLink, leaveW
   function doMove(from, dir) {
     const v = match.view();
     if (v.phase !== 'playing') return;
+    // El tablero de antes se guarda ya: en práctica y en el anfitrión,
+    // match.move avisa y repinta antes de volver.
+    const before = drawn;
     const sim = applyMove({ ...v.state, lastMoveAt: [null, null] }, player, from, dir, v.now);
     const result = match.move(from, dir);
     if (!result.ok) {
-      if (result.reason !== 'cooldown') replayClass(board, 'shake');
+      if (REJECT_TEXT[result.reason]) showNotice(REJECT_TEXT[result.reason]);
       return;
     }
-    soundFor(sim.delta.c, drawn);
-    selected = destination(sim, from);
+    selected = sim.ok ? destination(sim, from) : null;
     render();
+    if (sim.ok) {
+      soundFor(sim.delta.c, before);
+      showMove(sim.delta, before);
+    }
   }
 
   const cellIndex = (target) => {
@@ -229,6 +322,9 @@ export function mountMatchView({ main, match, names, navigate, shareLink, leaveW
       const [sr, sc, r, c] = [Math.floor(selected / SIZE), selected % SIZE, Math.floor(i / SIZE), i % SIZE];
       if (sr === r && sc !== c) doMove(selected, c > sc ? 'R' : 'L');
       else if (sc === c && sr !== r) doMove(selected, r > sr ? 'D' : 'U');
+      else showNotice('Solo en línea recta: pulsa en su fila o su columna.');
+    } else if (match.view().phase === 'playing') {
+      showNotice(drawn[i] === 0 ? `Primero toca uno de tus gatos ${COLOR[player]}.` : `Ese no es tuyo: los tuyos son los ${COLOR[player]}.`);
     }
   });
   board.addEventListener('pointercancel', () => {
@@ -251,11 +347,13 @@ export function mountMatchView({ main, match, names, navigate, shareLink, leaveW
 
   // --- Eventos de la partida ---------------------------------------------------
   match.onChange((type, detail) => {
-    if (type === 'delta' && detail.t === 'move' && detail.p !== player) soundFor(detail.c, drawn);
-    if (type === 'reject') replayClass(board, 'shake');
+    const before = drawn;
+    if (type === 'delta' && detail.t === 'move' && detail.p !== player) soundFor(detail.c, before);
+    if (type === 'reject' && detail.p === player && REJECT_TEXT[detail.reason]) showNotice(REJECT_TEXT[detail.reason]);
     if (type === 'end' && detail.winner === player) meow();
     if (type === 'error') toast('No se ha podido guardar la partida en el servidor.', 'error');
     render();
+    if (type === 'delta' && detail.t === 'move' && detail.p !== player) showMove(detail, before);
   });
 
   leave.addEventListener('click', () => {
@@ -270,6 +368,7 @@ export function mountMatchView({ main, match, names, navigate, shareLink, leaveW
 
   return () => {
     cancelAnimationFrame(frame);
+    clearTimeout(noticeTimer);
     document.removeEventListener('keydown', onKey);
     match.destroy();
   };

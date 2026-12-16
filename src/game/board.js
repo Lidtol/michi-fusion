@@ -2,8 +2,8 @@ import { cell, isEmpty, ownerOf, MAX_EXP, NEUTRAL, PLAYER_A, PLAYER_B } from './
 
 export const SIZE = 8;
 export const DURATION_MS = 180_000;
-export const NEUTRAL_EVERY_MS = 1_000;
-export const OWN_EVERY_MS = 4_000;
+export const NEUTRAL_EVERY_MS = 2_000;
+export const OWN_EVERY_MS = 5_000;
 
 /** Índice de la celda de la fila r y la columna c. */
 export const indexOf = (r, c, size = SIZE) => r * size + c;

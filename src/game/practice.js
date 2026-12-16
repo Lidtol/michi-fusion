@@ -10,9 +10,9 @@ import { chooseMove } from './bot.js';
 // tablero sirve para las dos. Las partidas de práctica no se guardan.
 
 export const PRACTICE_TICK_MS = 100;
-export const PRACTICE_COUNTDOWN_MS = 3_000;
+export const PRACTICE_COUNTDOWN_MS = 5_000;
 /** Tiempo entre dos movimientos del bot. Más bajo = bot más rápido y difícil. */
-export const BOT_EVERY_MS = 800;
+export const BOT_EVERY_MS = 1_500;
 export const BOT_NAME = 'Michibot';
 
 /**
