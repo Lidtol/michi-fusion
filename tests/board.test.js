@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  SIZE, DURATION_MS, indexOf, createBoard, initialBoard, createState, emptyCells,
+  SIZE, DURATION_MS, NEUTRAL_EVERY_MS, OWN_EVERY_MS, indexOf, createBoard, initialBoard, createState, emptyCells,
   emptyCellsInHalf, cellsOf, toBase64, fromBase64, fromRows,
 } from '../src/game/board.js';
 import { cell, NEUTRAL, PLAYER_A, PLAYER_B } from '../src/game/cell.js';
@@ -49,8 +49,8 @@ describe('createState', () => {
   it('programa los repartos desde startedAt y guarda la semilla sin signo', () => {
     const s = createState({ seed: -1, startedAt: 3000 });
     expect(s.seed).toBe(4294967295);
-    expect(s.nextNeutralAt).toBe(4000);
-    expect(s.nextOwnAt).toBe(7000);
+    expect(s.nextNeutralAt).toBe(3000 + NEUTRAL_EVERY_MS);
+    expect(s.nextOwnAt).toBe(3000 + OWN_EVERY_MS);
   });
 });
 

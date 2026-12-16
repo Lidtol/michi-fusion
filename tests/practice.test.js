@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createPractice, BOT_EVERY_MS, BOT_NAME, PRACTICE_COUNTDOWN_MS, PRACTICE_TICK_MS } from '../src/game/practice.js';
-import { fromRows, DURATION_MS } from '../src/game/board.js';
+import { fromRows, DURATION_MS, NEUTRAL_EVERY_MS } from '../src/game/board.js';
 import { cell, PLAYER_A, PLAYER_B } from '../src/game/cell.js';
 
 const T0 = 1_000_000;
@@ -87,7 +87,7 @@ describe('createPractice', () => {
 
   it('las fichas aparecen con el tiempo, como en la partida online', () => {
     const { game, events } = started();
-    vi.advanceTimersByTime(1000);
+    vi.advanceTimersByTime(NEUTRAL_EVERY_MS);
     expect(events.some((e) => e.type === 'delta' && e.detail.t === 'spawn')).toBe(true);
     game.destroy();
   });
@@ -103,7 +103,8 @@ describe('createPractice', () => {
   });
 
   it('se acaba por tiempo: avisa del final, para y no deja mover', () => {
-    const { game, types } = started();
+    // El bot no llega a mover: así nadie se queda sin gatos y acaba por tiempo, no por KO.
+    const { game, types } = started({ botEveryMs: DURATION_MS * 2 });
     vi.advanceTimersByTime(DURATION_MS);
     expect(game.view().phase).toBe('finished');
     expect(game.view().state.result.reason).toBe('time');

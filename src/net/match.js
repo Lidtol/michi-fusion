@@ -27,7 +27,7 @@ import { fromSnapshot, toSnapshot } from '../game/snapshot.js';
 export const TICK_MS = 100;
 export const SAVE_EVERY_MS = 5_000;
 export const ABANDON_MS = 15_000;
-export const COUNTDOWN_MS = 3_000;
+export const COUNTDOWN_MS = 5_000;
 
 /** Semilla nueva para un anfitrión que se recupera, para no repetir los repartos. */
 const reseed = (seed, version) => (seed ^ Math.imul(version, 0x9e3779b1)) >>> 0;

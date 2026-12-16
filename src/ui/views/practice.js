@@ -23,6 +23,7 @@ export function practiceView(ctx) {
       navigate: ctx.navigate,
       names: { [PLAYER_A]: user?.username ?? 'Tú', [PLAYER_B]: BOT_NAME },
       onReplay: play,
+      rulesOpen: true,
     });
   }
   play();

@@ -1,5 +1,5 @@
 import { h, toast } from '../dom.js';
-import { errorText, header, timeAgo } from '../common.js';
+import { errorText, header, rulesDetails, timeAgo } from '../common.js';
 
 // Página principal: crear partida, partidas en espera y ranking.
 
@@ -106,17 +106,7 @@ export function homeView(ctx) {
           createBtn,
           h('a', { class: 'btn btn-big', href: '/practice', 'data-link': true }, '🤖 Practicar contra el bot'),
         ),
-        h('details', { class: 'rules' },
-          h('summary', {}, 'Cómo se juega'),
-          h('ul', {},
-            h('li', {}, 'Arrastra uno de tus gatos (o haz clic y usa las flechas): se desliza hasta chocar.'),
-            h('li', {}, 'Achuchón: dos gatos tuyos iguales se juntan y suben de nivel.'),
-            h('li', {}, 'Merienda: comerte un pescadito o un ovillo de tu mismo valor.'),
-            h('li', {}, 'Bufido: atacar a un gato rival de tu mismo nivel. Gana quien ataca.'),
-            h('li', {}, 'Adopción: tu gato adopta a un gato rival más pequeño.'),
-            h('li', {}, 'Un gato legendario (1024) gana al instante. Si te quedas sin gatos, pierdes.'),
-          ),
-        ),
+        rulesDetails(),
       ),
       h('section', { class: 'card' }, h('h2', {}, 'Partidas esperando rival'), waitingList),
       h('section', { class: 'card' },

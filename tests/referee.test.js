@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { handleIntent, tick, forfeit, finish } from '../src/game/referee.js';
-import { createState, fromRows } from '../src/game/board.js';
+import { createState, fromRows, NEUTRAL_EVERY_MS as N, OWN_EVERY_MS as O } from '../src/game/board.js';
 import { applyDelta } from '../src/game/delta.js';
 import { cell, PLAYER_A, PLAYER_B } from '../src/game/cell.js';
 
@@ -67,36 +67,38 @@ describe('forfeit', () => {
 describe('tick', () => {
   it('no hace nada antes del primer reparto ni si la partida ha acabado', () => {
     const s = createState();
-    expect(tick(s, 999).messages).toEqual([]);
+    expect(tick(s, N - 1).messages).toEqual([]);
     const done = finish(s, { winner: 0, reason: 'time' }).state;
     expect(tick(done, 10_000).messages).toEqual([]);
   });
 
-  it('cada segundo aparece una ficha neutral', () => {
-    const r = tick(createState(), 1000);
+  it('en cada intervalo neutral aparece una ficha neutral', () => {
+    const r = tick(createState(), N);
     expect(deltas(r.messages)).toHaveLength(1);
-    expect(r.state.nextNeutralAt).toBe(2000);
+    expect(r.state.nextNeutralAt).toBe(2 * N);
   });
 
-  it('a los 4 s llegan la neutral y una ficha propia para cada jugador', () => {
-    const r = tick(createState({ seed: 11 }), 4000);
+  it('en el reparto propio llega una ficha para cada jugador, después de las neutrales pendientes', () => {
+    const r = tick(createState({ seed: 11 }), O);
     const list = deltas(r.messages);
-    expect(list).toHaveLength(6);
-    expect(list.map((d) => d.v)).toEqual([1, 2, 3, 4, 5, 6]);
-    expect(list[4].c[1]).toBe(cell(PLAYER_A, 1));
-    expect(list[5].c[1]).toBe(cell(PLAYER_B, 1));
-    expect(r.state.nextOwnAt).toBe(8000);
+    const neutrals = Math.floor(O / N);
+    expect(list).toHaveLength(neutrals + 2);
+    expect(list.map((d) => d.v)).toEqual(list.map((_, k) => k + 1));
+    expect(list.slice(0, neutrals).every((d) => (d.c[1] >> 4) === 0)).toBe(true);
+    expect(list.at(-2).c[1]).toBe(cell(PLAYER_A, 1));
+    expect(list.at(-1).c[1]).toBe(cell(PLAYER_B, 1));
+    expect(r.state.nextOwnAt).toBe(2 * O);
   });
 
   it('el reparto propio llega aunque no toque el neutral', () => {
     const s = { ...createState(), nextNeutralAt: 99_000 };
-    const r = tick(s, 4000);
+    const r = tick(s, O);
     expect(deltas(r.messages)).toHaveLength(2);
   });
 
   it('el invitado reproduce el mismo tablero aplicando los deltas', () => {
     const host = createState({ seed: 77 });
-    const r = tick(host, 8000);
+    const r = tick(host, 2 * O);
     let guest = createState({ seed: 77 });
     for (const d of deltas(r.messages)) guest = applyDelta(guest, d).state;
     expect(guest.cells).toEqual(r.state.cells);
@@ -105,31 +107,32 @@ describe('tick', () => {
 
   it('si el tablero está lleno no aparece nada, pero el reloj de repartos avanza', () => {
     const s = fromRows(['A2 B2', 'B2 A2']);
-    const r = tick(s, 4000);
+    const r = tick(s, O);
     expect(r.messages).toEqual([]);
-    expect(r.state.nextNeutralAt).toBe(5000);
-    expect(r.state.nextOwnAt).toBe(8000);
+    expect(r.state.nextNeutralAt).toBe((Math.floor(O / N) + 1) * N);
+    expect(r.state.nextOwnAt).toBe(2 * O);
   });
 
   it('KO: en el reparto propio pierde quien no tiene fichas', () => {
     const s = fromRows(['N2 .', '. B2']);
-    const r = tick(s, 4000);
+    const r = tick(s, O);
     const end = deltas(r.messages).at(-1);
     expect(end).toMatchObject({ t: 'end', w: PLAYER_B, r: 'ko' });
     expect(r.state.status).toBe('finished');
   });
 
   it('al acabar el tiempo gana quien tiene más puntos y no hay repartos después', () => {
-    const s = { ...createState({ durationMs: 2500 }), scores: [0, 6] };
-    const r = tick(s, 5000);
+    // Sin repartos propios, para contar solo las dos neutrales que caben antes del final.
+    const s = { ...createState({ durationMs: 2 * N + N / 2 }), nextOwnAt: 99_000, scores: [0, 6] };
+    const r = tick(s, 5 * N);
     const list = deltas(r.messages);
     expect(list.filter((d) => d.t === 'spawn')).toHaveLength(2);
     expect(list.at(-1)).toMatchObject({ t: 'end', w: PLAYER_B, r: 'time' });
   });
 
   it('si el final coincide con un reparto, acaba sin repartir', () => {
-    const s = createState({ durationMs: 1000 });
-    const list = deltas(tick(s, 1000).messages);
+    const s = createState({ durationMs: N });
+    const list = deltas(tick(s, N).messages);
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({ t: 'end', w: 0, r: 'time' });
   });

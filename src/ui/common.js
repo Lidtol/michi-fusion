@@ -22,6 +22,22 @@ export function errorText(err) {
   return msg || 'Ha ocurrido un error.';
 }
 
+/** Reglas plegables. Se usan en la portada y debajo del tablero. */
+export function rulesDetails({ open = false } = {}) {
+  return h('details', { class: 'rules', open },
+    h('summary', {}, 'Cómo se juega'),
+    h('ul', {},
+      h('li', {}, 'Arrastra uno de tus gatos (o haz clic en él y usa las flechas). Va en línea recta y se desliza hasta chocar.'),
+      h('li', {}, h('strong', {}, 'Achuchón:'), ' dos gatos tuyos iguales se juntan y suben de nivel.'),
+      h('li', {}, h('strong', {}, 'Merienda:'), ' tu gato se come un pescadito (2) o un ovillo (4) de su mismo valor.'),
+      h('li', {}, h('strong', {}, 'Bufido:'), ' atacas a un gato rival de tu mismo nivel y se vuelve tuyo, el doble de grande.'),
+      h('li', {}, h('strong', {}, 'Adopción:'), ' tu gato choca con un gato rival más pequeño y se lo queda.'),
+      h('li', {}, 'Si choca con algo más grande, solo se para al lado.'),
+      h('li', {}, 'Un gato legendario (1024) gana al instante. Si te quedas sin gatos, pierdes.'),
+    ),
+  );
+}
+
 /** Cabecera con el logo, el usuario, el sonido y el botón de salir. */
 export function header({ client, navigate }) {
   const user = client.session.current()?.user;
