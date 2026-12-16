@@ -36,9 +36,9 @@ describe('describeMove', () => {
       .toEqual({ from: 0, to: 2, hit: 2, kind: 'snack', points: 8 });
   });
 
-  it('bufido: ataca a un gato rival de su nivel', () => {
+  it('gato rival del mismo nivel: se para al lado, sin jugada', () => {
     expect(describeOn(['. . . .', '. . . .', '. . . .', 'A8 . . B8'], B, 15, 'L'))
-      .toEqual({ from: 15, to: 12, hit: 12, kind: 'hiss', points: 16 });
+      .toEqual({ from: 15, to: 13, hit: null, kind: null, points: 0 });
   });
 
   it('adopción tras deslizarse: el gato se para al lado y el rival cambia de color', () => {
@@ -52,6 +52,6 @@ describe('describeMove', () => {
   });
 
   it('cada jugada tiene nombre', () => {
-    expect(MOVE_NAMES).toEqual({ hug: 'Achuchón', snack: 'Merienda', hiss: 'Bufido', adopt: 'Adopción' });
+    expect(MOVE_NAMES).toEqual({ hug: 'Achuchón', snack: 'Merienda', adopt: 'Adopción' });
   });
 });

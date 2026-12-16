@@ -33,7 +33,6 @@ const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)
 const REASONS = {
   time: 'Se acabó el tiempo',
   tile: '¡Gato legendario!',
-  ko: 'KO: un jugador se quedó sin gatos',
   abandon: 'Abandono: el rival se desconectó',
 };
 
@@ -206,7 +205,7 @@ export function mountMatchView({ main, match, names, navigate, shareLink, leaveW
   });
 
   // --- Sonidos ----------------------------------------------------------------
-  /** Maullido si se fusiona o captura; bufido si se golpea a un gato rival. */
+  /** Maullido si se fusiona o se come algo; bufido si se adopta un gato rival. */
   function soundFor(changes, before) {
     let sound = null;
     for (let k = 0; k < changes.length; k += 2) {
@@ -258,7 +257,7 @@ export function mountMatchView({ main, match, names, navigate, shareLink, leaveW
     if (!mine) replayClass(cells[d.to], 'rival-moved');
     if (d.kind) {
       floatLabel(d.hit, `${MOVE_NAMES[d.kind]} +${d.points}`, mine);
-      if (!mine && d.kind !== 'snack' && d.kind !== 'hug') showNotice(`¡${names[delta.p] ?? 'Tu rival'} te ha quitado un gato!`);
+      if (!mine && d.kind === 'adopt') showNotice(`¡${names[delta.p] ?? 'Tu rival'} te ha quitado un gato!`);
     }
   }
 

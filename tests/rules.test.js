@@ -65,12 +65,12 @@ describe('applyMove: interacciones', () => {
     expect(r.state.scores).toEqual([8, 0]);
   });
 
-  it('duelo: gana quien ataca y la ficha pasa a ser suya', () => {
-    const s = fromRows(['. . . .', '. . . .', 'B8 . . .', 'A8 . . .']);
+  it('enemiga del mismo valor: no hay duelo, se para al lado sin puntos', () => {
+    const s = fromRows(['B8 . . .', '. . . .', '. . . .', 'A8 . . .']);
     const r = applyMove(s, A, 12, 'U', 1000);
-    expect(r.state.cells[8]).toBe(cell(A, 4));
-    expect(r.state.cells[12]).toBe(0);
-    expect(r.state.scores).toEqual([16, 0]);
+    expect(r.state.cells[4]).toBe(cell(A, 3));
+    expect(r.state.cells[0]).toBe(cell(B, 3));
+    expect(r.state.scores).toEqual([0, 0]);
   });
 
   it('el jugador B suma en su marcador', () => {
@@ -102,6 +102,7 @@ describe('applyMove: interacciones', () => {
     ['neutral más pequeña', 'A4 N2 . .'],
     ['neutral más grande', 'A2 N4 . .'],
     ['enemiga más grande', 'A2 B4 . .'],
+    ['enemiga del mismo valor', 'A4 B4 . .'],
     ['dos 2048 (no caben en 4 bits)', 'A2048 A2048 . .'],
   ])('bloqueo sin moverse contra una ficha %s: se rechaza', (_name, row) => {
     const s = fromRows([row, '. . . .', '. . . .', '. . . .']);

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isTimeUp, decide, checkWinTile, checkKO } from '../src/game/outcome.js';
+import { isTimeUp, decide, checkWinTile } from '../src/game/outcome.js';
 import { createState, fromRows } from '../src/game/board.js';
 import { PLAYER_A, PLAYER_B } from '../src/game/cell.js';
 
@@ -42,21 +42,5 @@ describe('checkWinTile', () => {
 
   it('un 1024 neutral o fichas pequeñas no dan la victoria', () => {
     expect(checkWinTile(fromRows(['N1024 .', '. B512']).cells)).toBeNull();
-  });
-});
-
-describe('checkKO', () => {
-  it('si los dos tienen fichas, sigue la partida', () => {
-    expect(checkKO(fromRows(['A2 .', '. B2']))).toBeNull();
-  });
-
-  it('pierde quien se queda sin fichas', () => {
-    expect(checkKO(fromRows(['N2 .', '. B2']))).toEqual({ winner: PLAYER_B, reason: 'ko' });
-    expect(checkKO(fromRows(['A2 .', '. N2']))).toEqual({ winner: PLAYER_A, reason: 'ko' });
-  });
-
-  it('si ninguno tiene fichas, deciden los puntos', () => {
-    const s = { ...fromRows(['N2 .', '. .']), scores: [3, 9] };
-    expect(checkKO(s)).toEqual({ winner: PLAYER_B, reason: 'ko' });
   });
 });

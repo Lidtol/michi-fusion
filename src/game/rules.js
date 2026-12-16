@@ -29,18 +29,21 @@ function slide(cells, size, from, [dr, dc]) {
 
 /**
  * Decide qué pasa cuando la ficha del jugador (exponente `exp`) choca con `target`.
- *  - mismo valor (propia, neutral o enemiga): fusión, captura o duelo. La ficha
- *    golpeada pasa a ser del jugador con el doble de valor y el origen queda vacío.
+ *  - propia o neutral del mismo valor: fusión o captura. La ficha golpeada pasa
+ *    a ser del jugador con el doble de valor y el origen queda vacío.
  *  - enemiga más pequeña: conversión. Cambia de color y conserva su valor.
- *  - cualquier otro caso: bloqueo, sin interacción.
+ *  - cualquier otro caso, también una enemiga del mismo valor: bloqueo, sin
+ *    interacción. Antes ese choque lo ganaba quien atacaba (el «bufido»), y eso
+ *    premiaba esperar a que el rival se acercara en vez de jugar mejor.
  */
 function interact(player, exp, target) {
   const tExp = expOf(target);
   const tOwner = ownerOf(target);
-  if (tExp === exp && exp < MAX_EXP) {
+  const enemy = tOwner !== player && tOwner !== NEUTRAL;
+  if (tExp === exp && exp < MAX_EXP && !enemy) {
     return { kind: 'fuse', byte: cell(player, exp + 1), points: 1 << (exp + 1) };
   }
-  if (tOwner !== player && tOwner !== NEUTRAL && tExp < exp) {
+  if (enemy && tExp < exp) {
     return { kind: 'convert', byte: cell(player, tExp), points: 1 << tExp };
   }
   return null;
