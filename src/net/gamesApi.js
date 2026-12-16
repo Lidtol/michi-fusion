@@ -23,9 +23,14 @@ export function createGamesApi(rest) {
       return rows[0];
     },
 
-    /** Partidas que esperan rival, con el nombre del anfitrión, de la más nueva a la más vieja. */
-    listWaiting() {
-      return get('/rest/v1/games?status=eq.waiting&select=id,created_at,host_id,host:profiles!host_id(username)&order=created_at.desc');
+    /**
+     * Partidas que esperan rival, con el nombre del anfitrión, de la más nueva a
+     * la más vieja. Con `since` (fecha ISO) solo las creadas desde entonces, así
+     * no salen partidas olvidadas de alguien que cerró el navegador.
+     */
+    listWaiting({ since } = {}) {
+      const from = since ? `&created_at=gte.${encodeURIComponent(since)}` : '';
+      return get(`/rest/v1/games?status=eq.waiting${from}&select=id,created_at,host_id,host:profiles!host_id(username)&order=created_at.desc`);
     },
 
     async getGame(id) {
@@ -46,6 +51,15 @@ export function createGamesApi(rest) {
         headers: RETURN_ROW,
       });
       return first(rows);
+    },
+
+    /** El anfitrión cancela una partida que sigue en espera (nadie se ha unido). */
+    cancelGame(id, endedAt) {
+      return rest.request(`/rest/v1/games?id=${eq(id)}&status=eq.waiting`, {
+        method: 'PATCH',
+        body: { status: 'abandoned', ended_at: endedAt },
+        headers: RETURN_NONE,
+      });
     },
 
     /** Foto del tablero: la guarda el anfitrión cada 5 s. */

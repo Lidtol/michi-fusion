@@ -25,6 +25,23 @@ describe('gamesApi', () => {
     );
   });
 
+  it('puede limitar la lista a las partidas creadas desde una fecha', async () => {
+    const { api, call } = setup([]);
+    await api.listWaiting({ since: '2026-12-16T20:00:00.000Z' });
+    expect(call()[0]).toBe(
+      '/rest/v1/games?status=eq.waiting&created_at=gte.2026-12-16T20%3A00%3A00.000Z&select=id,created_at,host_id,host:profiles!host_id(username)&order=created_at.desc',
+    );
+  });
+
+  it('cancela una partida solo si sigue en espera', async () => {
+    const { api, call } = setup(null);
+    await api.cancelGame('g1', '2026-12-16T20:05:00.000Z');
+    expect(call()).toEqual([
+      '/rest/v1/games?id=eq.g1&status=eq.waiting',
+      { method: 'PATCH', body: { status: 'abandoned', ended_at: '2026-12-16T20:05:00.000Z' }, headers: { Prefer: 'return=minimal' } },
+    ]);
+  });
+
   it('lee una partida con los nombres de los dos jugadores, o null si no existe', async () => {
     const found = setup([{ id: 'g1' }]);
     expect(await found.api.getGame('g1')).toEqual({ id: 'g1' });
