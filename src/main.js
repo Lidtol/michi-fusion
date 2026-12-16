@@ -8,6 +8,7 @@ import { h } from './ui/dom.js';
 import { loginView, registerView } from './ui/views/auth.js';
 import { homeView } from './ui/views/home.js';
 import { gameView } from './ui/views/game.js';
+import { practiceView } from './ui/views/practice.js';
 
 const root = document.querySelector('#app');
 
@@ -34,6 +35,7 @@ if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
       { path: '/register', view: registerView, access: 'guest' },
       { path: '/', view: homeView, access: 'auth' },
       { path: '/game/:id', view: gameView, access: 'auth' },
+      { path: '/practice', view: practiceView, access: 'any' },
     ],
   });
 

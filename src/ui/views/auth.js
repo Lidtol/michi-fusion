@@ -46,7 +46,10 @@ export function loginView(ctx) {
       { label: 'Email', name: 'email', type: 'email', autocomplete: 'email' },
       { label: 'Contraseña', name: 'password', type: 'password', autocomplete: 'current-password' },
     ],
-    footer: h('p', { class: 'form-footer' }, '¿No tienes cuenta? ', h('a', { href: registerHref, 'data-link': true }, 'Regístrate')),
+    footer: h('p', { class: 'form-footer' },
+      '¿No tienes cuenta? ', h('a', { href: registerHref, 'data-link': true }, 'Regístrate'),
+      h('br'), 'O ', h('a', { href: '/practice', 'data-link': true }, 'practica contra el bot'), ' sin cuenta.',
+    ),
     async onSubmit({ email, password }) {
       await ctx.client.session.signIn({ email, password });
       ctx.navigate(next);
