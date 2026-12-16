@@ -1,0 +1,24 @@
+{
+  "name": "michi-fusion",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Duelo de gatitos en tiempo real para 2 jugadores (juego .io)",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run --coverage",
+    "test:watch": "vitest",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "^5.1.2",
+    "husky": "^9.1.7",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}

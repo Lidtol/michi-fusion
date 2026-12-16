@@ -1,0 +1,20 @@
+# Documento de diseño privado
+disenyo.md
+
+# Dependencias y salidas de build
+node_modules/
+dist/
+coverage/
+
+# Variables de entorno (las claves no se suben)
+.env
+.env.*
+!.env.example
+
+# Vercel CLI
+.vercel/
+
+# Sistema y editor
+.DS_Store
+Thumbs.db
+*.log
