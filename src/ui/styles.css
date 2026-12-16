@@ -75,6 +75,8 @@ h2 { font-size: 1.15rem; }
 /* --- Página principal --- */
 .home { max-width: 760px; margin: 1.5rem auto; padding: 0 1rem; display: grid; gap: 1.2rem; }
 .hero p { margin: 0 0 1rem; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.practice-badge { margin: 0.8rem 1rem 0; color: var(--muted); font-weight: 600; }
 .rules { margin-top: 1rem; }
 .rules summary { cursor: pointer; font-weight: 600; }
 .rules ul { margin: 0.6rem 0 0; padding-left: 1.2rem; line-height: 1.6; }
