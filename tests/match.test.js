@@ -3,6 +3,7 @@ import { createMatch, TICK_MS, SAVE_EVERY_MS, ABANDON_MS, COUNTDOWN_MS } from '.
 import { fromRows, toBase64, NEUTRAL_EVERY_MS, OWN_EVERY_MS } from '../src/game/board.js';
 import { cell, PLAYER_A, PLAYER_B } from '../src/game/cell.js';
 import { toSnapshot } from '../src/game/snapshot.js';
+import { PING_EVERY_MS } from '../src/net/latency.js';
 
 const T0 = 1_000_000;
 const A = PLAYER_A;
@@ -101,7 +102,7 @@ describe('createMatch: arranque', () => {
   it('start escucha los mensajes, se anuncia en Presence, se une y saluda', () => {
     const { channel, match } = setup();
     expect(match.start()).toBe(match);
-    expect([...channel.handlers.keys()]).toEqual(['hello', 'sync', 'intent', 'delta', 'reject']);
+    expect([...channel.handlers.keys()]).toEqual(['hello', 'sync', 'intent', 'delta', 'reject', 'ping', 'pong']);
     expect(channel.presenceFns.size).toBe(1);
     expect(channel.track).toHaveBeenCalledWith({ role: 'host', user: 'h', name: 'Ana' });
     expect(channel.join).toHaveBeenCalled();
@@ -583,5 +584,106 @@ describe('createMatch: anfitrión e invitado juntos', () => {
     expect(guest.match.view().state.cells).toEqual(host.match.view().state.cells);
     expect(host.games.finishGame).toHaveBeenCalledTimes(1);
     expect(guest.games.finishGame).not.toHaveBeenCalled();
+  });
+});
+
+/** Anfitrión que ya ha medido un retraso de un sentido de `d` ms con el invitado. */
+function fairHost(rows, d = 100) {
+  const t = recoveredHost(rows);
+  t.channel.receive('pong', { t: Date.now() - 2 * d });
+  return t;
+}
+
+describe('createMatch: igualdad entre anfitrión e invitado', () => {
+  it('el anfitrión manda un ping cada 2 s y el invitado lo devuelve tal cual', () => {
+    const host = recoveredHost(['A2 .', '. B2']);
+    vi.advanceTimersByTime(TICK_MS);
+    expect(host.channel.last('ping')).toEqual({ t: T0 + TICK_MS });
+    vi.advanceTimersByTime(PING_EVERY_MS - TICK_MS);
+    expect(host.channel.count('ping')).toBe(1);
+    vi.advanceTimersByTime(TICK_MS);
+    expect(host.channel.count('ping')).toBe(2);
+    host.channel.receive('ping', { t: 1 }); // el anfitrión no contesta pings
+    expect(host.channel.count('pong')).toBe(0);
+    host.match.destroy();
+
+    const guest = syncedGuest(['A2 .', '. B2']);
+    guest.channel.receive('ping', { t: 123 });
+    expect(guest.channel.last('pong')).toEqual({ t: 123 });
+    guest.channel.receive('pong', { t: 0 }); // el invitado no mide ni se retrasa
+    vi.advanceTimersByTime(PING_EVERY_MS);
+    expect(guest.channel.count('ping')).toBe(0);
+    expect(guest.match.move(3, 'U')).toEqual({ ok: true });
+    expect(guest.channel.count('intent')).toBe(1);
+    guest.match.destroy();
+  });
+
+  it('con retraso, la jugada del anfitrión se ve al momento pero el árbitro la aplica después', () => {
+    const t = fairHost(['A2 . .', '. . .', '. . B2'], 100);
+    expect(t.match.move(0, 'R')).toEqual({ ok: true });
+    expect(t.channel.count('delta')).toBe(0);
+    expect(t.match.view().state.cells[2]).toBe(cell(A, 1)); // predicción
+    expect(t.types()).toContain('predict');
+    vi.advanceTimersByTime(100);
+    expect(t.channel.last('delta')).toMatchObject({ v: 1, t: 'move', p: A, m: [0, 'R'] });
+    expect(t.match.view().state.cells[2]).toBe(cell(A, 1)); // confirmada, aún sin ver: sigue la predicción
+    expect(t.types()).not.toContain('delta'); // la interfaz se entera con el retraso
+    vi.advanceTimersByTime(100);
+    expect(t.types()).toContain('delta');
+    expect(t.match.view().state.version).toBe(1);
+    expect(t.match.view().state.cells[2]).toBe(cell(A, 1));
+    t.match.destroy();
+  });
+
+  it('con retraso, el anfitrión ve las jugadas del invitado con ese mismo retraso', () => {
+    const t = fairHost(['A2 . .', '. . .', '. . B2'], 100);
+    t.channel.receive('intent', { p: B, from: 8, dir: 'L', baseV: 0 });
+    expect(t.channel.last('delta')).toMatchObject({ v: 1, p: B }); // el árbitro la aplica y la difunde ya
+    expect(t.match.view().state.version).toBe(0);
+    expect(t.types()).not.toContain('delta');
+    vi.advanceTimersByTime(100);
+    expect(t.match.view().state.version).toBe(1);
+    expect(t.types()).toContain('delta');
+    t.match.destroy();
+  });
+
+  it('si al llegar al árbitro su jugada ya no vale, avisa a la interfaz con un reject', () => {
+    // B adopta el gato de A antes de que llegue la jugada de A.
+    const t = fairHost(['A2 . B4', '. . .', '. . .'], 100);
+    expect(t.match.move(0, 'D')).toEqual({ ok: true });
+    t.channel.receive('intent', { p: B, from: 2, dir: 'L', baseV: 0 });
+    vi.advanceTimersByTime(100);
+    expect(t.channel.last('reject')).toEqual({ p: A, baseV: 1, reason: 'not-yours' });
+    vi.advanceTimersByTime(100);
+    expect(t.events.find((e) => e.type === 'reject').detail).toEqual({ p: A, baseV: 1, reason: 'not-yours' });
+    // La predicción desaparece y se ve el gato adoptado.
+    expect(t.match.view().state.cells[0]).toBe(cell(B, 1));
+    expect(t.match.view().state.cells[6]).toBe(0);
+    t.match.destroy();
+  });
+
+  it('con retraso también valida y respeta la pausa entre movimientos', () => {
+    const t = fairHost(['A2 . .', '. . .', '. . B2'], 100);
+    expect(t.match.move(8, 'L')).toEqual({ ok: false, reason: 'not-yours' });
+    expect(t.match.move(0, 'R')).toEqual({ ok: true });
+    expect(t.match.move(2, 'D')).toEqual({ ok: false, reason: 'cooldown' });
+    vi.advanceTimersByTime(150);
+    expect(t.match.move(2, 'D')).toEqual({ ok: true }); // sobre la predicción
+    vi.advanceTimersByTime(500);
+    // El gato bajó hasta pararse junto al de B (mismo nivel): ahora está en 5.
+    expect(t.match.move(5, 'L')).toEqual({ ok: true }); // las jugadas antiguas ya se olvidaron
+    vi.advanceTimersByTime(200);
+    expect(t.match.view().state.cells[3]).toBe(cell(A, 1));
+    t.match.destroy();
+  });
+
+  it('al acabar se ve el estado final aunque haya retraso, y no quedan temporizadores', async () => {
+    const t = fairHost(['A2 . .', '. . .', '. . B2'], 100);
+    t.match.move(0, 'R');
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(t.match.view().phase).toBe('finished');
+    expect(t.match.view().state.status).toBe('finished');
+    expect(t.types()).toContain('end');
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

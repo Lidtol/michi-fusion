@@ -5,6 +5,7 @@ import { applyDelta } from '../game/delta.js';
 import { finish, forfeit, handleIntent, tick } from '../game/referee.js';
 import { predict } from '../game/prediction.js';
 import { fromSnapshot, toSnapshot } from '../game/snapshot.js';
+import { createLatency, MAX_DELAY_MS, PING_EVERY_MS } from './latency.js';
 
 // Coordina una partida entre los dos navegadores por el canal de Realtime.
 //
@@ -20,6 +21,14 @@ import { fromSnapshot, toSnapshot } from '../game/snapshot.js';
 //   sync   { role, snap, hostNow }     foto completa del estado y hora del árbitro
 //   intent { p, from, dir, baseV }     movimiento del invitado
 //   delta  / reject                    respuestas del árbitro (ver referee.js)
+//   ping / pong { t }                  medida de la latencia (ver latency.js)
+//
+// Igualdad entre los dos: el árbitro está en el navegador del anfitrión, así
+// que sin más sus jugadas llegarían al instante y vería el tablero antes que el
+// invitado. Por eso, con el retraso de un sentido medido con ping y pong, el
+// anfitrión juega como si también estuviera lejos: sus jugadas se aplican ese
+// tiempo después (mientras tanto las ve como predicción, igual que el invitado)
+// y ve el tablero, y recibe los avisos para la interfaz, con ese mismo retraso.
 //
 // Los dos relojes no coinciden. El estado siempre usa la hora del anfitrión y
 // el invitado la estima con la diferencia que mide al recibir la foto.
@@ -61,6 +70,15 @@ export function createMatch({ game, me, name, channel, games, now = () => Date.n
   let ended = false;
   let timers = [];
   const listeners = new Set();
+  // Igualdad (solo el anfitrión): latencia medida, estados confirmados con su
+  // hora para poder ver el pasado, jugadas propias aún no vistas y temporizadores
+  // de un solo uso (jugadas y avisos retrasados).
+  const latency = createLatency();
+  let lastPingAt = -Infinity;
+  let history = [];
+  let mine = [];
+  let lastSeenAt = 0;
+  const later = new Set();
   const unsubscribe = [];
 
   const hostNow = () => now() + offset;
@@ -74,8 +92,58 @@ export function createMatch({ game, me, name, channel, games, now = () => Date.n
     return hostNow() < confirmed.startedAt ? 'countdown' : 'playing';
   }
 
-  /** Lo que se dibuja: el anfitrión ve lo confirmado; el invitado, su predicción. */
-  const display = () => (confirmed && role === 'guest' ? predict(confirmed, pending, player, hostNow()) : confirmed);
+  /** Ejecuta `fn` dentro de `ms`; se cancela al parar los temporizadores. */
+  function after(ms, fn) {
+    const id = setTimeout(() => {
+      later.delete(id);
+      fn();
+    }, ms);
+    later.add(id);
+  }
+
+  /** Último estado confirmado a la hora `t` (o el más antiguo que se guarda). */
+  function stateAt(t) {
+    let found = history[0][1];
+    for (const [time, state] of history) {
+      if (time > t) break;
+      found = state;
+    }
+    return found;
+  }
+
+  /** Guarda el estado confirmado con su hora y olvida los que ya no se pueden ver. */
+  function remember() {
+    if (role !== 'host') return;
+    const t = hostNow();
+    history.push([t, confirmed]);
+    while (history.length > 1 && history[1][0] <= t - MAX_DELAY_MS - TICK_MS) history.shift();
+  }
+
+  /** El anfitrión ve el tablero con el retraso medido, más sus jugadas pendientes. */
+  function hostView() {
+    const d = latency.delay();
+    const viewAt = hostNow() - d;
+    const visible = mine.filter((m) => !(m.done && m.appliedAt <= viewAt));
+    const base = d === 0 ? confirmed : stateAt(viewAt);
+    return visible.length === 0 ? base : predict(base, visible, player, hostNow());
+  }
+
+  /** Lo que se dibuja: el invitado, su predicción; el anfitrión, su vista retrasada. Al acabar, lo confirmado. */
+  function display() {
+    if (!confirmed || confirmed.status === 'finished') return confirmed;
+    return role === 'guest' ? predict(confirmed, pending, player, hostNow()) : hostView();
+  }
+
+  /**
+   * Aviso del árbitro para la interfaz del anfitrión: llega con el retraso, a la
+   * vez que se ve en el tablero. (El invitado nunca mide latencia: su retraso es 0.)
+   */
+  function emitSeen(type, detail) {
+    const d = latency.delay();
+    if (d === 0) return emit(type, detail);
+    lastSeenAt = Math.max(now() + d, lastSeenAt); // sin adelantar a un aviso anterior
+    after(lastSeenAt - now(), () => emit(type, detail));
+  }
 
   // --- Guardado en Supabase -------------------------------------------------
 
@@ -138,6 +206,8 @@ export function createMatch({ game, me, name, channel, games, now = () => Date.n
   function stopTimers() {
     timers.forEach(clearInterval);
     timers = [];
+    later.forEach(clearTimeout);
+    later.clear();
   }
 
   function onTick() {
@@ -146,6 +216,10 @@ export function createMatch({ game, me, name, channel, games, now = () => Date.n
       return;
     }
     if (role === 'host') {
+      if (now() - lastPingAt >= PING_EVERY_MS) {
+        lastPingAt = now();
+        channel.send('ping', { t: lastPingAt });
+      }
       const r = tick(confirmed, hostNow());
       if (r.messages.length > 0) applyResult(r);
     }
@@ -166,16 +240,25 @@ export function createMatch({ game, me, name, channel, games, now = () => Date.n
   /** Aplica lo que devuelve referee.js y difunde sus mensajes. */
   function applyResult(r) {
     confirmed = r.state;
+    remember();
     for (const { event, payload } of r.messages) {
       channel.send(event, payload);
       if (event === 'delta') unsaved.push(payload);
-      emit(event, payload);
+      emitSeen(event, payload);
     }
     if (confirmed.status === 'finished') finalize(true);
   }
 
+  /** Jugada propia del anfitrión que llega al árbitro tras el retraso. */
+  function applyOwn(entry) {
+    entry.done = true;
+    entry.appliedAt = hostNow();
+    applyResult(handleIntent(confirmed, { p: player, from: entry.from, dir: entry.dir, baseV: confirmed.version }, entry.appliedAt));
+  }
+
   function begin(state) {
     confirmed = state;
+    remember();
     if (!opponentPresent && absentSince === null) absentSince = now();
     startTimers();
   }
@@ -232,6 +315,16 @@ export function createMatch({ game, me, name, channel, games, now = () => Date.n
     if (confirmed.status === 'finished') finalize(false);
   }
 
+  /** El invitado devuelve el ping tal cual. */
+  function onPing(msg) {
+    if (role === 'guest') channel.send('pong', msg);
+  }
+
+  /** El anfitrión mide la ida y vuelta con su propio reloj. */
+  function onPong(msg) {
+    if (role === 'host') latency.add(now() - msg.t);
+  }
+
   function onReject(payload) {
     if (role !== 'guest' || payload.p !== player) return;
     pending.shift();
@@ -255,7 +348,8 @@ export function createMatch({ game, me, name, channel, games, now = () => Date.n
   function move(from, dir) {
     if (!confirmed || ended) return { ok: false, reason: 'not-playing' };
     const t = hostNow();
-    if (role === 'host') {
+    const d = role === 'host' ? latency.delay() : 0;
+    if (role === 'host' && d === 0) {
       const r = handleIntent(confirmed, { p: player, from, dir, baseV: confirmed.version }, t);
       const [first] = r.messages;
       if (first.event === 'reject') return { ok: false, reason: first.payload.reason };
@@ -263,6 +357,17 @@ export function createMatch({ game, me, name, channel, games, now = () => Date.n
       return { ok: true };
     }
     if (t - lastInputAt < COOLDOWN_MS) return { ok: false, reason: 'cooldown' };
+    if (role === 'host') {
+      // Igualdad: la jugada se ve al momento, pero el árbitro la aplica tras el retraso.
+      const r = applyMove(display(), player, from, dir, t);
+      if (!r.ok) return r;
+      lastInputAt = t;
+      const entry = { from, dir, done: false, appliedAt: Infinity };
+      mine = [...mine.filter((m) => !m.done || m.appliedAt > t - MAX_DELAY_MS), entry];
+      after(d, () => applyOwn(entry));
+      emit('predict', { from, dir });
+      return { ok: true };
+    }
     const r = applyMove(display(), player, from, dir, t);
     if (!r.ok) return r;
     pending.push({ from, dir });
@@ -283,6 +388,8 @@ export function createMatch({ game, me, name, channel, games, now = () => Date.n
         channel.on('intent', onIntent),
         channel.on('delta', onDelta),
         channel.on('reject', onReject),
+        channel.on('ping', onPing),
+        channel.on('pong', onPong),
         channel.onPresence(onPresence),
       );
       channel.track({ role, user: me, name });
