@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { nextRandom, spawnNeutral, spawnOwn, NEUTRAL_TWO_CHANCE } from '../src/game/spawn.js';
+import { nextRandom, spawnNeutral, spawnOwn, MAX_NEUTRALS, NEUTRAL_TWO_CHANCE } from '../src/game/spawn.js';
 import { createState, createBoard, fromRows } from '../src/game/board.js';
 import { cell, expOf, ownerOf, NEUTRAL, PLAYER_A, PLAYER_B } from '../src/game/cell.js';
 
@@ -56,6 +56,22 @@ describe('spawnNeutral', () => {
     const cells = createBoard(2).fill(cell(PLAYER_A, 1));
     expect(spawnNeutral(createState({ cells }))).toBeNull();
   });
+
+  it('con el tope de fichas neutrales en el tablero no sale ninguna más; con una menos, sí', () => {
+    expect(MAX_NEUTRALS).toBe(6);
+    const full = createBoard();
+    for (let i = 0; i < MAX_NEUTRALS; i++) full[i] = cell(NEUTRAL, (i % 2) + 1);
+    expect(spawnNeutral(createState({ cells: full }))).toBeNull();
+    const oneLess = full.slice();
+    oneLess[0] = 0;
+    expect(ownerOf(spawnNeutral(createState({ cells: oneLess })).delta.c[1])).toBe(NEUTRAL);
+  });
+
+  it('los gatos no cuentan para el tope', () => {
+    const cells = createBoard();
+    for (let i = 0; i < 20; i++) cells[i] = cell(i % 2 ? PLAYER_A : PLAYER_B, 1);
+    expect(spawnNeutral(createState({ cells }))).not.toBeNull();
+  });
 });
 
 describe('spawnOwn', () => {
@@ -70,6 +86,12 @@ describe('spawnOwn', () => {
     const r = spawnOwn(createState({ seed: 3 }), PLAYER_B);
     expect(r.delta.c[0]).toBeGreaterThanOrEqual(32);
     expect(r.delta.c[1]).toBe(cell(PLAYER_B, 1));
+  });
+
+  it('el tope de fichas neutrales no afecta a los gatitos propios', () => {
+    const cells = createBoard();
+    for (let i = 0; i < MAX_NEUTRALS; i++) cells[40 + i] = cell(NEUTRAL, 1);
+    expect(spawnOwn(createState({ cells }), PLAYER_A).delta.c[1]).toBe(cell(PLAYER_A, 1));
   });
 
   it('si su mitad está llena, usa cualquier celda vacía', () => {

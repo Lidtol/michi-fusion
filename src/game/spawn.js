@@ -1,9 +1,15 @@
 import { cell, NEUTRAL } from './cell.js';
-import { emptyCells, emptyCellsInHalf } from './board.js';
+import { cellsOf, emptyCells, emptyCellsInHalf } from './board.js';
 import { applyChanges } from './delta.js';
 
 /** Probabilidad de que una ficha neutral nueva sea un 2 (si no, es un 4). */
 export const NEUTRAL_TWO_CHANCE = 0.9;
+
+/**
+ * Máximo de fichas neutrales a la vez en el tablero. Al llegar al tope dejan de
+ * salir hasta que alguien se come una; así no se acumulan y siempre hay comida.
+ */
+export const MAX_NEUTRALS = 6;
 
 /**
  * Generador pseudoaleatorio mulberry32 en versión pura: recibe la semilla y
@@ -36,8 +42,12 @@ function place(state, options, makeByte) {
   };
 }
 
-/** Ficha neutral en una celda vacía al azar: un 2 (90 %) o un 4 (10 %). null si el tablero está lleno. */
+/**
+ * Ficha neutral en una celda vacía al azar: un 2 (90 %) o un 4 (10 %).
+ * null si el tablero está lleno o si ya hay MAX_NEUTRALS fichas neutrales.
+ */
 export function spawnNeutral(state) {
+  if (cellsOf(state.cells, NEUTRAL).length >= MAX_NEUTRALS) return null;
   const options = emptyCells(state.cells);
   if (options.length === 0) return null;
   return place(state, options, (seed) => {
