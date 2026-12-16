@@ -30,10 +30,10 @@ export function rulesDetails({ open = false } = {}) {
       h('li', {}, 'Arrastra uno de tus gatos (o haz clic en él y usa las flechas). Va en línea recta y se desliza hasta chocar.'),
       h('li', {}, h('strong', {}, 'Achuchón:'), ' dos gatos tuyos iguales se juntan y suben de nivel.'),
       h('li', {}, h('strong', {}, 'Merienda:'), ' tu gato se come un pescadito (2) o un ovillo (4) de su mismo valor.'),
-      h('li', {}, h('strong', {}, 'Bufido:'), ' atacas a un gato rival de tu mismo nivel y se vuelve tuyo, el doble de grande.'),
       h('li', {}, h('strong', {}, 'Adopción:'), ' tu gato choca con un gato rival más pequeño y se lo queda.'),
-      h('li', {}, 'Si choca con algo más grande, solo se para al lado.'),
-      h('li', {}, 'Un gato legendario (1024) gana al instante. Si te quedas sin gatos, pierdes.'),
+      h('li', {}, 'Si choca con algo más grande, o con un gato rival de su mismo nivel, solo se para al lado.'),
+      h('li', {}, 'Gana quien tenga más puntos a los 3 minutos, o quien forme un gato legendario (1024).'),
+      h('li', {}, 'Si te quedas sin gatos no pierdes: en el siguiente reparto recibes otro gatito.'),
     ),
   );
 }

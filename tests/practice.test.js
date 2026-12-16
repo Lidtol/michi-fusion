@@ -103,8 +103,7 @@ describe('createPractice', () => {
   });
 
   it('se acaba por tiempo: avisa del final, para y no deja mover', () => {
-    // El bot no llega a mover: así nadie se queda sin gatos y acaba por tiempo, no por KO.
-    const { game, types } = started({ botEveryMs: DURATION_MS * 2 });
+    const { game, types } = started();
     vi.advanceTimersByTime(DURATION_MS);
     expect(game.view().phase).toBe('finished');
     expect(game.view().state.result.reason).toBe('time');

@@ -38,15 +38,3 @@ export function checkWinTile(cells) {
   }
   return null;
 }
-
-/**
- * KO: se comprueba en cada reparto de fichas propias. Si un jugador no tiene
- * fichas, pierde. Si ninguno tiene, se decide como al acabar el tiempo.
- */
-export function checkKO(state) {
-  const a = cellsOf(state.cells, PLAYER_A).length;
-  const b = cellsOf(state.cells, PLAYER_B).length;
-  if (a > 0 && b > 0) return null;
-  if (a === 0 && b === 0) return decide(state, 'ko');
-  return result(a === 0 ? PLAYER_B : PLAYER_A, 'ko');
-}

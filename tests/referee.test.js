@@ -113,12 +113,12 @@ describe('tick', () => {
     expect(r.state.nextOwnAt).toBe(2 * O);
   });
 
-  it('KO: en el reparto propio pierde quien no tiene fichas', () => {
-    const s = fromRows(['N2 .', '. B2']);
+  it('sin KO: quien se queda sin gatos recibe su gatito en el reparto y sigue jugando', () => {
+    const s = { ...fromRows(['N2 .', '. B2']), nextNeutralAt: 99_000 };
     const r = tick(s, O);
-    const end = deltas(r.messages).at(-1);
-    expect(end).toMatchObject({ t: 'end', w: PLAYER_B, r: 'ko' });
-    expect(r.state.status).toBe('finished');
+    expect(r.state.status).toBe('playing');
+    expect(deltas(r.messages).map((d) => d.t)).toEqual(['spawn', 'spawn']);
+    expect(r.state.cells[1]).toBe(cell(PLAYER_A, 1));
   });
 
   it('al acabar el tiempo gana quien tiene más puntos y no hay repartos después', () => {

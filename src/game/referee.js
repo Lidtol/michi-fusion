@@ -2,7 +2,7 @@ import { PLAYER_A, PLAYER_B } from './cell.js';
 import { NEUTRAL_EVERY_MS, OWN_EVERY_MS } from './board.js';
 import { applyMove } from './rules.js';
 import { spawnNeutral, spawnOwn } from './spawn.js';
-import { checkKO, checkWinTile, decide, isTimeUp } from './outcome.js';
+import { checkWinTile, decide, isTimeUp } from './outcome.js';
 
 // El árbitro corre en el navegador del anfitrión. Recibe las intenciones de los
 // dos jugadores (también las del propio anfitrión) en orden de llegada, las
@@ -49,7 +49,8 @@ function addSpawn(acc, spawned) {
 
 /**
  * Se llama periódicamente (por ejemplo cada 100 ms) con la hora actual.
- * Hace los repartos que toquen y acaba la partida por tiempo o por KO.
+ * Hace los repartos que toquen y acaba la partida por tiempo. No hay KO: quien
+ * se queda sin gatos recibe su gatito en el siguiente reparto y sigue jugando.
  * Si se llama con retraso, recupera los repartos pendientes en orden.
  */
 export function tick(state, now) {
@@ -65,8 +66,6 @@ export function tick(state, now) {
       acc = addSpawn(acc, spawnNeutral(acc.state));
     } else {
       acc = { ...acc, state: { ...s, nextOwnAt: s.nextOwnAt + OWN_EVERY_MS } };
-      const ko = checkKO(acc.state);
-      if (ko) return chain(acc, finish(acc.state, ko));
       acc = addSpawn(acc, spawnOwn(acc.state, PLAYER_A));
       acc = addSpawn(acc, spawnOwn(acc.state, PLAYER_B));
     }
